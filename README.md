@@ -1,6 +1,6 @@
 # VulnScan - Network & Website Vulnerability Scanner
 
-![CI](https://github.com/ishantrajput-web/vulnscan/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/ishantrajput-ai/vulnscan/actions/workflows/ci.yml/badge.svg)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
