@@ -40,7 +40,7 @@ class CloudTests(unittest.TestCase):
         self.addCleanup(self.limits.stop)
 
     def test_static_routes_and_no_source_exposure(self):
-        for path in ("/", "/app.js", "/app.css"):
+        for path in ("/", "/app.js", "/app.css", "/hero3d.js"):
             response = request(path)
             self.assertEqual(response["status"], 200)
             self.assertIn("Content-Security-Policy", response["headers"])

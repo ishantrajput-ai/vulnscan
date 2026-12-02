@@ -3,38 +3,53 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Understand your website's security posture. Check TLS, headers, cookies and common exposures, then download a detailed security report.">
-<meta name="theme-color" content="#f8f9ff"><title>VulnScan | Security workspace</title>
+<meta name="theme-color" content="#f3eee4"><title>VulnScan | Security workspace</title>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
 <a class="skip-link" href="#target">Skip to scanner</a>
+<div class="paper-light" aria-hidden="true"></div>
 <header class="top">
-<a class="brand" href="/" aria-label="VulnScan home"><span class="logo" aria-hidden="true">V</span><b>vulnscan<span class="brand-dot">.</span></b><small id="ver"></small></a>
-<nav aria-label="Main navigation"><a href="#newscan">Scanner</a><a href="#checksnote">Coverage</a><a href="#historycard">History</a></nav>
+<a class="brand" href="/" aria-label="VulnScan home"><span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="15" class="logo-ring"/><path d="M9 10.5L16 22L23 10.5" class="logo-v"/><circle cx="16" cy="22" r="2.1" class="logo-dot"/></svg></span><b>vulnscan<span class="brand-dot">.</span></b><small id="ver"></small></a>
+<nav aria-label="Main navigation"><a href="#newscan">Scanner</a><a href="#checksnote">Coverage</a><a href="#historycard">History</a><a href="#process">Method</a></nav>
 <div class="pill" id="pill" role="status">Connecting</div>
 </header>
+
 <section class="hero" aria-labelledby="hero-title">
-<div class="hero-copy"><div class="eyebrow"><span class="status-dot"></span> VULNSCAN / SECURITY WORKSPACE</div>
-<h1 id="hero-title">Security clarity.<br><em>One scan away.</em></h1>
-<p class="hero-description">Check your website. Understand the findings.<br>Leave with a report and a clear plan to improve.</p>
-<div class="hero-meta"><span>NETWORK DISCOVERY</span><span>WEB ASSESSMENT</span><span>CVE CORRELATION</span></div></div>
-<div class="telemetry" aria-hidden="true"><div class="telemetry-head"><span class="telemetry-label">ASSESSMENT ENGINE</span><span class="radar-state">STANDBY</span></div>
-<svg viewBox="0 0 440 220" class="topology"><defs><pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="currentColor"/></pattern></defs>
-<rect width="440" height="220" fill="url(#grid)" class="grid-dots"/>
-<g class="network-lines" fill="none"><path d="M64 58H140L185 110H254L300 58H376"/><path d="M64 166H140L185 110M254 110L300 166H376"/><path d="M220 27V77M220 143V192"/></g>
-<g class="packet-lines" fill="none"><path d="M64 58H140L185 110H254L300 58H376"/><path d="M64 166H140L185 110H254L300 166H376"/></g>
-<g class="endpoint"><rect x="42" y="38" width="44" height="40" rx="9"/><rect x="42" y="146" width="44" height="40" rx="9"/><rect x="354" y="38" width="44" height="40" rx="9"/><rect x="354" y="146" width="44" height="40" rx="9"/></g>
-<g class="endpoint-icon" fill="none"><path d="M56 53H72V64H56ZM59 68H69M56 161H72M56 167H72M56 173H65M368 52L376 48L384 52V61L376 68L368 61ZM369 161H383V173H369ZM373 157H379V161"/></g>
-<rect class="core-halo" x="184" y="74" width="72" height="72" rx="22"/><rect class="core-box" x="192" y="82" width="56" height="56" rx="15"/>
-<path class="core-mark" d="M207 101L220 120L233 101M214 101L220 110L226 101" fill="none"/>
-<circle class="network-node" cx="220" cy="27" r="4"/><circle class="network-node" cx="220" cy="192" r="4"/>
-</svg><div class="telemetry-footer"><span><i></i> EVIDENCE BEFORE CONCLUSIONS</span><span>TCP / HTTP / TLS</span></div></div>
+<div class="hero-copy">
+<div class="eyebrow hero-eyebrow"><span class="status-dot"></span> Security intelligence, rendered as evidence</div>
+<h1 id="hero-title"><span class="line"><span>Security clarity,</span></span><span class="line"><span><em>one scan</em> away.</span></span></h1>
+<p class="hero-description">Check your website. Understand every finding. Leave with an evidence-backed report and a clear plan to improve.</p>
+<div class="hero-actions"><a class="btn primary hero-cta" href="#newscan"><span>Begin an assessment</span><span aria-hidden="true">↘</span></a><a class="btn ghost hero-link" href="#process">How it works</a></div>
+<dl class="hero-proof">
+<div><dt>Read-only</dt><dd>Non-exploitative probes</dd></div>
+<div><dt>4 formats</dt><dd>PDF · Word · HTML · JSON</dd></div>
+<div><dt>Evidence-first</dt><dd>Every finding traceable</dd></div>
+</dl>
+</div>
+<div class="hero-stage" aria-hidden="true">
+<canvas id="globe" class="globe"></canvas>
+<div class="hud hud-top"><span>ASSESSMENT ENGINE</span><span class="radar-state">STANDBY</span></div>
+<span class="stage-anchor" data-lat="34" data-lon="-20"><i>01</i>Transport &amp; TLS</span>
+<span class="stage-anchor" data-lat="-12" data-lon="70"><i>02</i>Browser defenses</span>
+<span class="stage-anchor" data-lat="48" data-lon="150"><i>03</i>Exposure</span>
+<span class="stage-anchor" data-lat="-30" data-lon="-140"><i>04</i>CVE correlation</span>
+<div class="hud hud-bottom"><span><i></i> Drag to rotate</span><span>Illustrative visualization</span></div>
+</div>
 </section>
+
+<div class="ticker" aria-hidden="true"><div class="ticker-track">
+<span>TLS certificates</span><span>HSTS</span><span>Content-Security-Policy</span><span>Cookie flags</span><span>CORS</span><span>Exposed files</span><span>Version disclosure</span><span>SPF / DMARC</span><span>Open ports</span><span>Service banners</span><span>CVE matching</span>
+<span>TLS certificates</span><span>HSTS</span><span>Content-Security-Policy</span><span>Cookie flags</span><span>CORS</span><span>Exposed files</span><span>Version disclosure</span><span>SPF / DMARC</span><span>Open ports</span><span>Service banners</span><span>CVE matching</span>
+</div></div>
+
+<div class="section-intro" data-reveal><div class="eyebrow">The workspace</div><h2 class="display">Run it. Read it. <em>Prove the fix.</em></h2></div>
+
 <div class="layout"><main>
 <section class="card scan-card" id="newscan" aria-labelledby="scan-title">
-<div class="section-top"><div><div class="eyebrow">01 / SCAN CONFIGURATION</div><h2 id="scan-title">What are we scanning?</h2></div><span class="chip" id="mode">Local scanner</span></div>
+<div class="section-top"><div><div class="eyebrow"><span class="num">01</span> Scan configuration</div><h2 id="scan-title">What are we scanning?</h2></div><span class="chip" id="mode">Local scanner</span></div>
 <label class="lbl" for="target">Website or network target</label>
-<div class="target-wrap"><span aria-hidden="true" class="target-symbol">↗</span><input id="target" type="text" autocomplete="url" spellcheck="false" placeholder="https://your-website.com" aria-describedby="targethint"></div>
+<div class="target-wrap"><span aria-hidden="true" class="target-symbol"><svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c2.2 2 3.2 4.6 3.2 7.5s-1 5.5-3.2 7.5M10 2.5C7.8 4.5 6.8 7.1 6.8 10s1 5.5 3.2 7.5"/></svg></span><input id="target" type="text" autocomplete="url" spellcheck="false" placeholder="https://your-website.com" aria-describedby="targethint"></div>
 <p class="hint" id="targethint">IP, range, CIDR, hostname or website URL. Mix targets with commas.</p>
 <label class="lbl">Scan depth <span class="muted">for network targets</span></label>
 <div class="presets" id="presets"><button type="button" class="preset active" data-p="quick"><b>Quick</b><span>Common ports</span></button><button type="button" class="preset" data-p="standard"><b>Standard</b><span>Ports 1–1024</span></button><button type="button" class="preset" data-p="deep"><b>Deep</b><span>All 65535 ports</span></button></div>
@@ -48,24 +63,37 @@
 <p class="scan-footnote" id="scanfootnote">Read-only checks. Findings are a starting point for verification, not a guarantee of security.</p>
 </section>
 <section class="card scan-live hidden" id="live" aria-labelledby="livetitle">
-<div class="row between"><div><div class="eyebrow">ASSESSMENT ENGINE</div><h2 id="livetitle">Collecting evidence</h2></div><button id="cancel" class="btn danger small" type="button">Cancel</button></div>
-<div class="scan-stage" aria-hidden="true"><div class="scan-orbit orbit-outer"></div><div class="scan-orbit orbit-inner"></div><div class="scan-reticle"></div><div class="scan-heart"><svg viewBox="0 0 48 48" fill="none"><path d="M24 5L39 11V23C39 33 31 39 24 43C17 39 9 33 9 23V11L24 5Z"/><path class="scan-check" d="M17 24L22 29L32 18"/></svg></div><span class="scan-satellite satellite-one"></span><span class="scan-satellite satellite-two"></span><span class="stage-label">LIVE ASSESSMENT</span></div>
-<div class="signal-track" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+<div class="row between"><div><div class="eyebrow"><span class="num">02</span> Assessment engine</div><h2 id="livetitle">Collecting evidence</h2></div><button id="cancel" class="btn danger small" type="button">Cancel</button></div>
+<div class="scan-stage" aria-hidden="true"><canvas id="miniglobe" class="mini-globe"></canvas><span class="stage-label">LIVE ASSESSMENT</span></div>
 <div class="steps" id="steps"></div><div class="phase" id="phasename" role="status">Starting assessment…</div><div class="bar"><div id="barfill" class="fill"></div></div><div class="row between muted"><span id="proglabel"></span><span id="elapsed">0s elapsed</span></div><pre class="term" id="term"></pre>
 </section><section id="comparison" class="hidden" aria-label="Comparison results"></section><section class="hidden" id="results" aria-label="Assessment results"></section></main>
 <aside>
-<section class="card coverage-card" id="checksnote"><div class="eyebrow">ASSESSMENT COVERAGE</div><h2>Know what you’re checking.</h2>
-<div class="coverage-item"><span>01</span><div><h3>Transport &amp; trust</h3><p>TLS certificates, encryption and protocol support.</p></div></div>
-<div class="coverage-item"><span>02</span><div><h3>Browser defenses</h3><p>Security headers, cookie flags and mixed content.</p></div></div>
-<div class="coverage-item"><span>03</span><div><h3>Unintended exposure</h3><p>Known sensitive-file paths and version disclosures.</p></div></div>
-<div class="coverage-item"><span>04</span><div><h3>Known vulnerabilities</h3><p>Version-based CVE matches. Confirm applicability before remediation.</p></div></div>
+<section class="card coverage-card" id="checksnote"><div class="eyebrow">Assessment coverage</div><h2>Know what you’re checking.</h2>
+<div class="coverage-item" data-tilt><span>01</span><div><h3>Transport &amp; trust</h3><p>TLS certificates, encryption and protocol support.</p></div></div>
+<div class="coverage-item" data-tilt><span>02</span><div><h3>Browser defenses</h3><p>Security headers, cookie flags and mixed content.</p></div></div>
+<div class="coverage-item" data-tilt><span>03</span><div><h3>Unintended exposure</h3><p>Known sensitive-file paths and version disclosures.</p></div></div>
+<div class="coverage-item" data-tilt><span>04</span><div><h3>Known vulnerabilities</h3><p>Version-based CVE matches. Confirm applicability before remediation.</p></div></div>
 <div class="coverage-note" id="coveragenote">Local mode also supports network scanning and email DNS checks.</div></section>
-<section class="card history-card" id="historycard"><div class="row between"><div><div class="eyebrow">YOUR WORKSPACE</div><h2>Assessment history</h2></div><button id="refresh" class="btn ghost small" type="button" aria-label="Refresh history">↻</button></div>
+<section class="card history-card" id="historycard"><div class="row between"><div><div class="eyebrow">Your workspace</div><h2>Assessment history</h2></div><button id="refresh" class="btn ghost small" type="button" aria-label="Refresh history">↻</button></div>
 <div id="history" class="history"><div class="empty-history"><span aria-hidden="true">↗</span><p>Completed assessments appear here.</p></div></div>
 <p class="muted hidden" id="historynote">Last 20 scans saved in this browser only. Browser data can be cleared or evicted.</p><button id="clearhistory" class="btn ghost small hidden" type="button">Clear browser history</button></section>
-<section class="card compare-card" id="comparecard"><div class="eyebrow">VERIFY THE CHANGE</div><h2>Compare assessments</h2><p class="muted">Recheck the same website. Separate verified fixes from missing evidence.</p><label class="lbl" for="compareold">Baseline</label><select id="compareold"><option value="">No assessments yet</option></select><label class="lbl" for="comparenew">Follow-up</label><select id="comparenew"><option value="">No assessments yet</option></select><button class="btn compare-button" id="comparebtn" type="button">Compare evidence <span aria-hidden="true">↗</span></button><p class="muted" id="comparestatus" role="status"></p></section><section class="report-teaser"><span class="report-icon" aria-hidden="true">↳</span><div><div class="eyebrow">BUILT TO BE SHARED</div><h3>Built for the review.</h3><p>Executive context. Technical evidence. A clear remediation plan. Download your PDF after every assessment.</p></div></section>
+<section class="card compare-card" id="comparecard"><div class="eyebrow">Verify the change</div><h2>Compare assessments</h2><p class="muted">Recheck the same website. Separate verified fixes from missing evidence.</p><label class="lbl" for="compareold">Baseline</label><select id="compareold"><option value="">No assessments yet</option></select><label class="lbl" for="comparenew">Follow-up</label><select id="comparenew"><option value="">No assessments yet</option></select><button class="btn compare-button" id="comparebtn" type="button">Compare evidence <span aria-hidden="true">↗</span></button><p class="muted" id="comparestatus" role="status"></p></section>
+<section class="report-teaser" data-tilt><span class="report-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6 2.8h8.2L19 7.6V21.2H6Z"/><path d="M14 2.8v5h5M9 12.5h7M9 15.5h7M9 18.5h4"/></svg></span><div><div class="eyebrow">Built to be shared</div><h3>Built for the review.</h3><p>Executive context. Technical evidence. A clear remediation plan. Download your PDF after every assessment.</p></div></section>
 </aside></div>
-<footer class="site-footer"><a class="brand" href="/">vulnscan<span class="brand-dot">.</span></a><p>Visibility is the first step. Verification is the next.</p><span>FOR AUTHORIZED ASSESSMENTS ONLY</span></footer>
+
+<section class="process" id="process" aria-labelledby="process-title">
+<div class="section-intro" data-reveal><div class="eyebrow">The method</div><h2 class="display" id="process-title">Evidence before <em>conclusions.</em></h2></div>
+<div class="process-grid">
+<article class="process-card" data-tilt data-reveal><span class="process-num">I</span><h3>Observe</h3><p>TLS handshakes, response headers, cookies and fixed-path requests. Active, but never exploitative.</p><span class="process-tag">TCP · HTTP · TLS</span></article>
+<article class="process-card" data-tilt data-reveal><span class="process-num">II</span><h3>Explain</h3><p>Every finding carries its evidence, why it matters and the exact remediation and verification steps.</p><span class="process-tag">Findings · CVEs · Coverage</span></article>
+<article class="process-card" data-tilt data-reveal><span class="process-num">III</span><h3>Verify</h3><p>Recheck after the fix. A finding counts as resolved only when its check completes without the issue.</p><span class="process-tag">Baseline → Follow-up</span></article>
+</div>
+</section>
+
+<footer class="site-footer">
+<div class="footer-row"><a class="brand" href="/">vulnscan<span class="brand-dot">.</span></a><p>Visibility is the first step. Verification is the next.</p><span>For authorized assessments only</span></div>
+<div class="wordmark" aria-hidden="true">vulnscan.</div>
+</footer>
+<script src="/hero3d.js"></script>
 <script src="/compare.js"></script>
 <script src="/app.js"></script></body></html>
-
