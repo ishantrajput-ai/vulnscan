@@ -320,7 +320,8 @@ background:conic-gradient(var(--accent) var(--score),rgba(23,21,15,.08) 0);box-s
 .asset>summary::-webkit-details-marker{display:none}
 .asset>summary b{font:500 14px var(--mono);word-break:break-all}
 .asset .body{padding:4px 22px 22px;border-top:1px solid var(--line-2)}
-.web h3{margin:22px 0 12px;font:400 20px var(--serif)}
+.web h3{margin:26px 0 12px;font:400 22px var(--serif);display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.web h3 .sub{font:500 10.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--paper-2);color:var(--ink-2)}
 .finding-card{margin:12px 0;padding:18px 20px;border-radius:16px;background:#fffdf8;border:1px solid var(--line);border-left:3px solid var(--info)}
 .finding-card[data-severity=critical]{border-left-color:var(--critical)}
 .finding-card[data-severity=high]{border-left-color:var(--high)}
@@ -444,6 +445,9 @@ h1{font-size:clamp(44px,13.5vw,60px);margin:20px 0 22px}
 .check-row{grid-template-columns:1fr}
 th.k{width:110px}
 .asset>summary,.asset .body{padding-left:16px;padding-right:16px}
+.finding-card{padding:16px}
+.finding-top{flex-direction:column;align-items:flex-start;gap:8px}
+.finding-fix{padding:12px 14px}
 .report-teaser{flex-direction:column}
 }
 @media (prefers-reduced-motion:reduce){

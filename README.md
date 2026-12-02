@@ -28,7 +28,7 @@ Optional PDF support: `py -m pip install reportlab` (DOCX and HTML need nothing)
 | Target | Checks |
 |---|---|
 | Network / IP | live hosts (ping + TCP), open ports, banners (plain + TLS), service/version, OS guess, known CVEs (NIST NVD + offline DB), risky exposure (Telnet, RDP, SMB, Redis, Docker API...) |
-| Website / URL | TLS certificate (trust, expiry, legacy TLS), HTTP->HTTPS redirect, security headers (HSTS, CSP, X-Frame-Options...), cookie flags, CORS, exposed files (`/.env`, `/.git`, phpinfo...), version disclosure, technology CVEs (WordPress, PHP, nginx, Apache...), SPF/DMARC |
+| Website / URL | TLS certificate (trust, expiry, legacy TLS), HTTP->HTTPS redirect, security headers (HSTS, CSP, X-Frame-Options, COOP...), **policy strength** (HSTS max-age/includeSubDomains, CSP `unsafe-inline`/`unsafe-eval`/wildcard script sources), cookie flags (incl. SameSite=None without Secure), CORS wildcard and **origin reflection** (with/without credentials), insecure form actions, third-party scripts without Subresource Integrity, 27 exposure paths with strict signatures (`/.env*`, `/.git/HEAD` + `config`, AWS/npm credentials, SQL dumps, `.htpasswd`, config backups, debug consoles, OpenAPI specs...), version disclosure, technology CVEs (WordPress, PHP, nginx, Apache...), SPF/DMARC |
 
 Checks use **active, non-exploitative probes** (TCP connections, TLS handshakes and fixed-path HTTP GETs): no exploitation, brute force, logins or fuzzing. Secrets found in exposed files are never stored in reports.
 Redirects to other hosts are not followed. For deep application testing use OWASP ZAP / Burp on systems you are authorised to test.

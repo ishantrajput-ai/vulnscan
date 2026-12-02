@@ -3,6 +3,7 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SEV = ['critical', 'high', 'medium', 'low', 'info'];
+const when = (iso) => { const d = new Date(iso); return isNaN(d) ? String(iso || '') : d.toLocaleString(undefined, {day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'}); };
 let token = '';
 try {
   const m = /[#&]t=([\w-]+)/.exec(location.hash);
@@ -197,7 +198,7 @@ function checkLedger(w) {
   return '<div class="coverage-summary">' + Object.keys(labels).map(k => '<div><b>' + counts[k] + '</b><span>' + labels[k] + '</span></div>').join('') +
     '<details class="check-ledger"><summary>Inspect all ' + checks.length + ' checks</summary><p class="sub">No issue observed applies only to the sampled response and this check’s scope. It is not a security guarantee.</p>' + checks.map(c =>
       '<div class="check-row"><span class="check-state ' + esc(c.status) + '">' + esc(labels[c.status] || c.status) + '</span><div><span class="check-label">' + esc(c.label) + '</span><small>' + esc(c.observed_at || '') + '</small>' +
-      (c.error ? '<small>' + esc(c.error) + '</small>' : '') + '<details class="evidence-detail"><summary>Evidence</summary><pre>' + esc(JSON.stringify(c.evidence || {},null,2)) + '</pre></details></div></div>').join('') + '</details>';
+      (c.error ? '<small>' + esc(c.error) + '</small>' : '') + '<details class="evidence-detail"><summary>Evidence</summary><pre>' + esc(JSON.stringify(c.evidence || {},null,2)) + '</pre></details></div></div>').join('') + '</details>' + '</div>';
 }
 
 $('#comparebtn').addEventListener('click', async () => {
@@ -208,7 +209,7 @@ $('#comparebtn').addEventListener('click', async () => {
     const [oldScan,newScan] = await Promise.all([api('/api/scans/' + oldId),api('/api/scans/' + newId)]);
     const rows = window.VulnScanCompare(oldScan,newScan);
     const labels = {new:'New',resolved:'Verified resolved',still_present:'Still present',not_verified:'Not verified'};
-    let html = '<section class="card"><div class="eyebrow">ASSESSMENT COMPARISON</div><h2>What changed?</h2><p class="sub">Baseline: ' + esc(oldScan.started) + '<br>Follow-up: ' + esc(newScan.started) + '</p><p class="assessment-note">A finding is resolved only when its matching check completes without observing the issue. Disappearing CVE matches require vendor verification.</p>';
+    let html = '<section class="card"><div class="eyebrow">ASSESSMENT COMPARISON</div><h2>What changed?</h2><p class="sub">Baseline: ' + esc(when(oldScan.started)) + '<br>Follow-up: ' + esc(when(newScan.started)) + '</p><p class="assessment-note">A finding is resolved only when its matching check completes without observing the issue. Disappearing CVE matches require vendor verification.</p>';
     if (!Object.keys(rows).length) html += '<p>These assessments contain no website results. Use the CLI to compare network scans.</p>';
     Object.entries(rows).forEach(([url, states]) => {
       html += '<h3 class="result-target">' + esc(url) + '</h3><div class="comparison-grid">' + Object.keys(labels).map(k => '<div><b>' + states[k].length + '</b>' + labels[k] + '</div>').join('') + '</div>';
@@ -295,7 +296,7 @@ function renderResult(d, id, files) {
   const worst = SEV.find((level) => (fs[level] || 0) + (cs[level] || 0) > 0) || 'info';
   const verdicts = {critical:'Prioritize immediate action.', high:'High-priority issues surfaced.', medium:'A few defenses need attention.', low:'Strengthen the small details.', info:'No issues recorded by evaluated checks.'};
   $('#results').innerHTML = ((d.meta || {}).sample ? '<p class="evidence-note">ILLUSTRATIVE SAMPLE · Synthetic fixture, not a real target assessment.</p>' : '') + '<section class="card ' + (unavailable ? 'risk-error' : '') + '"><div class="result-heading"><div><div class="eyebrow">YOUR ASSESSMENT</div><h2>Scan results.</h2></div><button class="btn small" id="newbtn" type="button">New assessment ↗</button></div>' +
-    '<div class="result-target">' + esc(d.targets) + '<br>' + esc(d.started) + ' · ' + esc(Number(d.duration_s || 0).toFixed(1)) + 's · ' + esc(id) + '</div>' +
+    '<div class="result-target">' + esc(d.targets) + '<br>' + esc(when(d.started)) + ' · ' + esc(Number(d.duration_s || 0).toFixed(1)) + 's · ' + esc(id) + '</div>' +
     '<div class="result-overview"><div class="risk-gauge"><div><strong>' + (unavailable ? '—' : score) + '</strong><span>' + (unavailable ? 'NO SCORE' : 'OBSERVED RISK') + '</span></div></div><div class="verdict">' + (unavailable ? '<span class="badge s-high">TARGET UNAVAILABLE</span>' : badge(worst)) + '<h3>' + (unavailable ? 'Report ready. Check the target.' : verdicts[worst]) + '</h3><p>' + (unavailable ? 'The website did not return a usable page, or the scan was interrupted. The report records what happened; retry after resolving the response issue.' : 'Scan complete. This score summarizes observed findings, not overall safety. Review the check coverage below for anything that could not be verified.') + '</p></div></div>' +
     checkSummary + '<details class="method-note"><summary>Scope & CVE matching</summary>' + coverageNote + '</details><div class="kpis"><div class="kpi"><b>' + (s.assets || 0) + '</b><span>Scope assets</span></div><div class="kpi"><b>' + nfind + '</b><span>Configuration findings</span></div><div class="kpi"><b>' + (s.cves || 0) + '</b><span>Potential CVE matches</span></div><div class="kpi"><b class="c-high">' + ((fs.critical || 0) + (fs.high || 0) + (cs.critical || 0) + (cs.high || 0)) + '</b><span>High + critical</span></div></div>' +
     '<div class="eyebrow">OBSERVATIONS BY SEVERITY</div><div class="severity-grid">' + SEV.map((level) => '<div class="severity-cell ' + level + '"><b>' + ((fs[level] || 0) + (cs[level] || 0)) + '</b><span>' + level + '</span></div>').join('') + '</div>' +
@@ -337,7 +338,7 @@ function markSel() { document.querySelectorAll('.history .item').forEach((el) =>
 async function loadHistory() {
   try { histCache = (await api('/api/scans')).scans; } catch (e) { return; }
   const oldValue = $('#compareold').value, newValue = selected || $('#comparenew').value;
-  const options = histCache.map(x => '<option value="' + esc(x.id) + '">' + esc(x.started + ' · ' + x.targets) + '</option>').join('') || '<option value="">No assessments yet</option>';
+  const options = histCache.map(x => '<option value="' + esc(x.id) + '">' + esc(when(x.started) + ' · ' + x.targets) + '</option>').join('') || '<option value="">No assessments yet</option>';
   $('#compareold').innerHTML = options; $('#comparenew').innerHTML = options;
   if (histCache.some(x => x.id === oldValue)) $('#compareold').value = oldValue;
   else if (histCache.length > 1) $('#compareold').value = histCache[1].id;
@@ -347,7 +348,7 @@ async function loadHistory() {
   if (!histCache.length) { h.innerHTML = '<div class="empty-history"><span aria-hidden="true">↗</span><p>Completed assessments appear here.</p></div>'; return; }
   h.innerHTML = histCache.map((x) => {
     const lv = x.levels || {}; const chips = ['incomplete', 'target_unavailable'].includes(x.assessment_status) ? '<span class="badge s-medium">REVIEW COVERAGE</span>' : SEV.slice(0, 4).filter((k) => lv[k]).map((k) => '<span class="badge s-' + k + '">' + lv[k] + ' ' + k + '</span>').join(' ');
-    return '<button type="button" class="item" data-id="' + esc(x.id) + '"><span class="t">' + esc(x.targets) + '</span><span class="d">' + esc(x.started) + ' · ' + esc(x.assets) + ' assets · ' + esc(x.cves) + ' CVEs</span><span>' + chips + '</span></button>';
+    return '<button type="button" class="item" data-id="' + esc(x.id) + '"><span class="t">' + esc(x.targets) + '</span><span class="d">' + esc(when(x.started)) + ' · ' + esc(x.assets) + ' assets · ' + esc(x.cves) + ' CVEs</span><span>' + chips + '</span></button>';
   }).join('');
   h.querySelectorAll('.item').forEach((el) => el.addEventListener('click', () => {
     const it = histCache.find((x) => x.id === el.dataset.id);
