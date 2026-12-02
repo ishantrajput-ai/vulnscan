@@ -147,7 +147,7 @@ async function startCloudScan() {
     selected = record.id; renderResult(record.result, record.id, record.files); await loadHistory();
     $('#newscan').classList.add('hidden'); $('#phasename').textContent = 'Assessment finished. Review the evidence below.'; $('#proglabel').textContent = 'Reports ready to download';
     const webError = (record.result.webs || []).some((w) => w.error || (w.checks || []).some(c => c.status === 'failed'));
-    setPill(webError ? 'Report ready · review coverage' : 'Scan complete', 'ok');
+    setPill((record.result.webs || []).some(targetUnavailable) ? 'Site unavailable' : webError ? 'Report ready · review coverage' : 'Scan complete', 'ok');
     $('#term').textContent = [storageWarning].concat(record.notes || [], (record.result.webs || []).map((w) => w.error || '')).filter(Boolean).join('\n') || 'Reports ready. History is stored only in this browser.';
   } catch (e) { showErr(e.message); $('#live').classList.add('hidden'); setPill('Try again', ''); }
   finally { clearInterval(ticker); cloudBusy = false; $('#start').disabled = false; $('#barfill').classList.remove('indet'); $('#barfill').style.width = '100%'; $('#elapsed').textContent = ((Date.now()-started)/1000).toFixed(1) + 's elapsed'; }
@@ -241,6 +241,12 @@ function cveTable(list) {
   const l = list.slice().sort((a, b) => (b.cvss || 0) - (a.cvss || 0));
   return l.map((v) => '<article class="finding-card" data-severity="' + esc(v.severity) + '"><div class="finding-top">' + badge(v.severity) + '<h4>' + esc(v.cve_id) + (v.cvss == null ? '' : ' · CVSS ' + esc(v.cvss)) + '</h4></div><p>' + esc(v.description) + '</p><p class="sub">Source: ' + esc(v.source) + '. Version match; verify vendor applicability.</p></article>').join('');
 }
+const HTTP_MEANING = {400:'Bad Request', 401:'authentication required', 403:'Forbidden: the site or its firewall blocks automated requests', 404:'page not found', 429:'rate limited: too many requests', 500:'internal server error on the website', 502:'bad gateway: the website backend is down', 503:'Service Unavailable: the website is down or overloaded', 504:'gateway timeout: the website backend did not answer'};
+function unavailableReason(w) {
+  if (w.error) return /timed? ?out/i.test(w.error) ? 'The website did not answer in time (connection timed out). It may be down or very slow.' : 'Could not connect: ' + w.error;
+  if (w.status != null) return 'The website answered HTTP ' + w.status + ' (' + (HTTP_MEANING[w.status] || (w.status >= 500 ? 'server error' : 'not a normal page')) + '), so page-level checks could not run.';
+  return 'The website did not return a usable page.';
+}
 function targetUnavailable(w) { return !!(w.error || w.status == null || w.status < 200 || w.status >= 300); }
 function webBlock(w) {
   const rows = [['URL', w.url]];
@@ -255,7 +261,7 @@ function webBlock(w) {
     if (w.dns && ('spf' in w.dns)) rows.push(['Email security', 'SPF: ' + (w.dns.spf_error ? 'UNKNOWN' : w.dns.spf ? 'present' : 'not found') + ', DMARC: ' + (w.dns.dmarc_error ? 'UNKNOWN' : w.dns.dmarc ? 'present' : 'not found')]);
     if (w.exposed && w.exposed.length) rows.push(['Exposed paths', w.exposed.map((e) => e.path).join(', ')]);
   }
-  return '<div class="web">' + checkLedger(w) + (targetUnavailable(w) ? '<p class="evidence-note">The target did not return a usable page. Review the response below and retry.</p>' : '') + '<h3>' + (w.standalone ? 'Website evidence' : 'Web service') + ' <span class="sub">' + (targetUnavailable(w) ? 'Target unavailable' : 'risk score ' + esc(w.risk_score) + '/100') + '</span></h3>' +
+  return '<div class="web">' + checkLedger(w) + (targetUnavailable(w) ? '<p class="evidence-note">' + esc(unavailableReason(w)) + ' This is a target problem, not a scanner error. Retry when the site is reachable.</p>' : '') + '<h3>' + (w.standalone ? 'Website evidence' : 'Web service') + ' <span class="sub">' + (targetUnavailable(w) ? 'Target unavailable' : 'risk score ' + esc(w.risk_score) + '/100') + '</span></h3>' +
     kv(rows) + findingsTable(w.findings || []) + cveTable(w.vulns || []) + '</div>';
 }
 function hostCard(h, webs, open) {
@@ -270,7 +276,7 @@ function hostCard(h, webs, open) {
     ports + findingsTable(pf) + cveTable(pv) + webs.map(webBlock).join('') + '</div></details>';
 }
 function webCard(w, open) {
-  return '<details class="asset"' + (open ? ' open' : '') + '><summary>' + (targetUnavailable(w) ? '<span class="badge s-high">REVIEW COVERAGE</span>' : badge(w.risk_level)) + '<b>' + esc(w.url) + '</b><span class="sub">Technical evidence & findings</span></summary><div class="body">' + webBlock(w) + '</div></details>';
+  return '<details class="asset"' + (open ? ' open' : '') + '><summary>' + (targetUnavailable(w) ? '<span class="badge s-high">SITE UNAVAILABLE</span>' : badge(w.risk_level)) + '<b>' + esc(w.url) + '</b><span class="sub">Technical evidence & findings</span></summary><div class="body">' + webBlock(w) + '</div></details>';
 }
 function renderResult(d, id, files) {
   downloadUrls.forEach(URL.revokeObjectURL); downloadUrls = [];
@@ -297,7 +303,7 @@ function renderResult(d, id, files) {
   const verdicts = {critical:'Prioritize immediate action.', high:'High-priority issues surfaced.', medium:'A few defenses need attention.', low:'Strengthen the small details.', info:'No issues recorded by evaluated checks.'};
   $('#results').innerHTML = ((d.meta || {}).sample ? '<p class="evidence-note">ILLUSTRATIVE SAMPLE · Synthetic fixture, not a real target assessment.</p>' : '') + '<section class="card ' + (unavailable ? 'risk-error' : '') + '"><div class="result-heading"><div><div class="eyebrow">YOUR ASSESSMENT</div><h2>Scan results.</h2></div><button class="btn small" id="newbtn" type="button">New assessment ↗</button></div>' +
     '<div class="result-target">' + esc(d.targets) + '<br>' + esc(when(d.started)) + ' · ' + esc(Number(d.duration_s || 0).toFixed(1)) + 's · ' + esc(id) + '</div>' +
-    '<div class="result-overview"><div class="risk-gauge"><div><strong>' + (unavailable ? '—' : score) + '</strong><span>' + (unavailable ? 'NO SCORE' : 'OBSERVED RISK') + '</span></div></div><div class="verdict">' + (unavailable ? '<span class="badge s-high">TARGET UNAVAILABLE</span>' : badge(worst)) + '<h3>' + (unavailable ? 'Report ready. Check the target.' : verdicts[worst]) + '</h3><p>' + (unavailable ? 'The website did not return a usable page, or the scan was interrupted. The report records what happened; retry after resolving the response issue.' : 'Scan complete. This score summarizes observed findings, not overall safety. Review the check coverage below for anything that could not be verified.') + '</p></div></div>' +
+    '<div class="result-overview"><div class="risk-gauge"><div><strong>' + (unavailable ? '—' : score) + '</strong><span>' + (unavailable ? 'NO SCORE' : 'OBSERVED RISK') + '</span></div></div><div class="verdict">' + (unavailable ? '<span class="badge s-high">TARGET UNAVAILABLE</span>' : badge(worst)) + '<h3>' + (unavailable ? 'Website unavailable. Scanner ran.' : verdicts[worst]) + '</h3><p>' + (unavailable ? esc(webs.filter(targetUnavailable).map(unavailableReason)[0] || 'The scan was interrupted before the website returned a usable page.') + ' The report records exactly what happened; retry once the website is reachable.' : 'Scan complete. This score summarizes observed findings, not overall safety. Review the check coverage below for anything that could not be verified.') + '</p></div></div>' +
     checkSummary + '<details class="method-note"><summary>Scope & CVE matching</summary>' + coverageNote + '</details><div class="kpis"><div class="kpi"><b>' + (s.assets || 0) + '</b><span>Scope assets</span></div><div class="kpi"><b>' + nfind + '</b><span>Configuration findings</span></div><div class="kpi"><b>' + (s.cves || 0) + '</b><span>Potential CVE matches</span></div><div class="kpi"><b class="c-high">' + ((fs.critical || 0) + (fs.high || 0) + (cs.critical || 0) + (cs.high || 0)) + '</b><span>High + critical</span></div></div>' +
     '<div class="eyebrow">OBSERVATIONS BY SEVERITY</div><div class="severity-grid">' + SEV.map((level) => '<div class="severity-cell ' + level + '"><b>' + ((fs[level] || 0) + (cs[level] || 0)) + '</b><span>' + level + '</span></div>').join('') + '</div>' +
     '<div class="report-downloads"><h3>Keep the evidence. Share the next steps.</h3><p>Executive summary, remediation priorities and full technical evidence.</p><div class="dl">' + (dl || '<span class="sub">No report files available.</span>') + '</div></div>' +
@@ -347,7 +353,7 @@ async function loadHistory() {
   const h = $('#history');
   if (!histCache.length) { h.innerHTML = '<div class="empty-history"><span aria-hidden="true">↗</span><p>Completed assessments appear here.</p></div>'; return; }
   h.innerHTML = histCache.map((x) => {
-    const lv = x.levels || {}; const chips = ['incomplete', 'target_unavailable'].includes(x.assessment_status) ? '<span class="badge s-medium">REVIEW COVERAGE</span>' : SEV.slice(0, 4).filter((k) => lv[k]).map((k) => '<span class="badge s-' + k + '">' + lv[k] + ' ' + k + '</span>').join(' ');
+    const lv = x.levels || {}; const chips = x.assessment_status === 'target_unavailable' ? '<span class="badge s-high">SITE UNAVAILABLE</span>' : x.assessment_status === 'incomplete' ? '<span class="badge s-medium">REVIEW COVERAGE</span>' : SEV.slice(0, 4).filter((k) => lv[k]).map((k) => '<span class="badge s-' + k + '">' + lv[k] + ' ' + k + '</span>').join(' ');
     return '<button type="button" class="item" data-id="' + esc(x.id) + '"><span class="t">' + esc(x.targets) + '</span><span class="d">' + esc(when(x.started)) + ' · ' + esc(x.assets) + ' assets · ' + esc(x.cves) + ' CVEs</span><span>' + chips + '</span></button>';
   }).join('');
   h.querySelectorAll('.item').forEach((el) => el.addEventListener('click', () => {
