@@ -21,10 +21,10 @@ def explain(title, is_cve=False):
                 'Confirm product/build and affected versions with the vendor advisory, account for back-ported fixes, apply the supported patch or mitigation, then re-test.')
     rules = [
         (('expires','expired'), 'Transport / TLS', 'A certificate that expires without renewal can trigger browser warnings and interrupt trusted HTTPS connections.', 'Check the live expiry date and renewal automation. After renewal, verify the certificate presented by every public endpoint.'),
-        (('certificate','legacy tls','unencrypted','https','hsts','mixed content'), 'Transport / TLS', 'Transport weaknesses can reduce connection trust or allow insecure requests, depending on the browser and deployment.', 'Inspect the public HTTPS response and certificate, apply the stated transport fix, then verify again from an external client.'),
+        (('certificate','legacy tls','unencrypted','https','hsts','mixed content','insecure http','over http'), 'Transport / TLS', 'Transport weaknesses can reduce connection trust or allow insecure requests, depending on the browser and deployment.', 'Inspect the public HTTPS response and certificate, apply the stated transport fix, then verify again from an external client.'),
         (('cookie',), 'Browser defenses', 'Missing cookie protections can weaken defenses against credential exposure, script access or cross-site requests, depending on how the cookie is used.', 'Inspect the relevant Set-Cookie header, confirm the cookie purpose, apply suitable flags and test the sign-in flow.'),
-        (('csp','content-security','clickjack','x-frame','x-content','permissions-policy','referrer-policy','cors'), 'Browser defenses', 'Browser security controls help limit the impact of unsafe content and cross-origin behavior. Missing controls are not proof that an attack succeeds.', 'Check the actual response header, test a policy compatible with the application, deploy it, then repeat the check.'),
-        (('exposed','directory listing','phpinfo','actuator'), 'Files / exposure', 'An unintentionally public endpoint may reveal internal information or sensitive configuration.', 'Confirm the endpoint should not be public without copying secrets; restrict or remove it, rotate affected credentials if needed, then confirm access is denied.'),
+        (('csp','content-security','clickjack','x-frame','x-content','permissions-policy','referrer-policy','cors','cross-origin','subresource'), 'Browser defenses', 'Browser security controls help limit the impact of unsafe content and cross-origin behavior. Missing controls are not proof that an attack succeeds.', 'Check the actual response header, test a policy compatible with the application, deploy it, then repeat the check.'),
+        (('exposed','directory listing','phpinfo','actuator','specification public'), 'Files / exposure', 'An unintentionally public endpoint may reveal internal information or sensitive configuration.', 'Confirm the endpoint should not be public without copying secrets; restrict or remove it, rotate affected credentials if needed, then confirm access is denied.'),
         (('version disclosure',), 'Version disclosure', 'A disclosed version can help fingerprint software. Hiding it does not replace installing security updates.', 'Verify the response header, remove unnecessary version detail and confirm the software is maintained and patched.'),
         (('security.txt',), 'Disclosure process', 'A published security contact gives researchers a clear way to report issues; absence is a process note, not a demonstrated exploit.', 'Publish a valid security.txt with an actively monitored contact and verify that it can be retrieved.'),
         (('spf','dmarc'), 'Email DNS', 'Email policy records help receiving mail systems decide how to handle messages claiming to come from the domain.', 'Review the authoritative DNS records with the mail administrator, deploy the appropriate policy and verify the published TXT response.'),
@@ -38,10 +38,10 @@ def explain(title, is_cve=False):
 def category(title, is_cve=False):
     if is_cve: return 'Known CVEs'
     t = title.lower()
-    if any(x in t for x in ('expires','expired','tls','certificate','https','hsts','unencrypted','mixed content')): return 'Transport / TLS'
-    if any(x in t for x in ('cookie','csp','content-security','clickjack','x-frame','x-content','permissions-policy','referrer-policy','cors')): return 'Browser defenses'
+    if any(x in t for x in ('expires','expired','tls','certificate','https','hsts','unencrypted','mixed content','insecure http','over http')): return 'Transport / TLS'
+    if any(x in t for x in ('cookie','csp','content-security','clickjack','x-frame','x-content','permissions-policy','referrer-policy','cors','cross-origin','subresource')): return 'Browser defenses'
     if 'version disclosure' in t: return 'Version disclosure'
-    if any(x in t for x in ('exposed','directory listing','phpinfo','actuator')): return 'Files / exposure'
+    if any(x in t for x in ('exposed','directory listing','phpinfo','actuator','specification public')): return 'Files / exposure'
     if 'security.txt' in t: return 'Disclosure process'
     if 'spf' in t or 'dmarc' in t: return 'Email DNS'
     return 'Network / other'

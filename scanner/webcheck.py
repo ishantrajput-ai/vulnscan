@@ -29,6 +29,11 @@ _GENERATOR = re.compile(rb"<meta[^>]+name=[\"']generator[\"'][^>]*content=[\"'](
 _GENERATOR2 = re.compile(rb"<meta[^>]+content=[\"']([^\"']+)[\"'][^>]*name=[\"']generator[\"']", re.I)
 _PASSWORD_INPUT = re.compile(rb"<input[^>]+type=[\"']?password", re.I)
 _MIXED = re.compile(rb"<(?:script|iframe)[^>]+src=[\"']http://", re.I)
+_INSECURE_FORM = re.compile(rb"<form[^>]+action=[\"']http://", re.I)
+_SCRIPT_TAG = re.compile(rb"<script\b[^>]*>", re.I)
+_SCRIPT_SRC = re.compile(rb"\bsrc\s*=\s*[\"']?((?:https?:)?//[^\"'\s>]+)", re.I)
+_ENV_FILE = rb"(?m)^[A-Z][A-Z0-9_]{2,}\s*="
+CORS_TEST_ORIGIN = "https://vulnscan-origin-check.invalid"
 _SESSIONY = re.compile(r"(sess|sid|auth|token|jwt|login|csrf|xsrf)", re.I)
 
 # (path, regex on first bytes, severity, title, remediation)
@@ -49,6 +54,38 @@ EXPOSURE_PROBES = [
      "Limit actuator endpoints to internal networks."),
     ("/wp-login.php", rb"wp-login|WordPress", "info", "WordPress login page present",
      "Protect with MFA / IP allow-list and keep WordPress core + plugins updated."),
+    ("/.git/config", rb"(?m)^\[core\]", "high", "Git configuration exposed",
+     "Block access to /.git, remove it from the web root; rotate any secrets it contains."),
+    ("/.env.local", _ENV_FILE, "critical", "Local environment file exposed",
+     "Remove environment files from the web root immediately and rotate every credential they held."),
+    ("/.env.production", _ENV_FILE, "critical", "Production environment file exposed",
+     "Remove environment files from the web root immediately and rotate every credential they held."),
+    ("/.aws/credentials", rb"(?i)aws_secret_access_key\s*=", "critical", "AWS credentials file exposed",
+     "Remove the file from the web root and rotate the AWS access keys immediately."),
+    ("/.npmrc", rb"(?i)_auth(?:token)?\s*=", "high", "npm credentials file (.npmrc) exposed",
+     "Remove .npmrc from the web root and revoke the registry token."),
+    ("/wp-config.php.bak", rb"DB_PASSWORD|DB_NAME", "critical", "WordPress configuration backup exposed",
+     "Delete configuration backups from the web root and rotate the database credentials."),
+    ("/backup.sql", rb"(?i)-- MySQL dump|-- PostgreSQL database dump|CREATE TABLE|INSERT INTO", "high", "Database dump exposed",
+     "Remove database dumps from the web root; treat their contents as compromised."),
+    ("/.htpasswd", rb"(?m)^[\w.@-]+:(?:\$apr1\$|\$2[aby]\$|\{SHA\}|[./0-9A-Za-z]{13}\s*$)", "high", "Password file (.htpasswd) exposed",
+     "Move .htpasswd outside the web root, deny access to dotfiles and reset the affected passwords."),
+    ("/.vscode/sftp.json", rb"\"(?:password|privateKeyPath|passphrase)\"\s*:", "high", "Editor SFTP configuration exposed",
+     "Remove editor configuration from the web root and rotate the deployment credentials."),
+    ("/docker-compose.yml", rb"(?m)^services\s*:", "medium", "docker-compose.yml exposed",
+     "Remove deployment files from the web root; review them for embedded secrets."),
+    ("/server-info", rb"Apache Server Information", "medium", "Apache server-info page exposed",
+     "Restrict /server-info to localhost or trusted IPs."),
+    ("/elmah.axd", rb"Error Log for", "medium", "ELMAH error log exposed",
+     "Restrict ELMAH to authenticated administrators or disable remote access."),
+    ("/trace.axd", rb"Application Trace", "medium", "ASP.NET trace viewer exposed",
+     "Disable tracing in production (trace enabled=false / localOnly=true)."),
+    ("/_profiler/latest", rb"Symfony Profiler", "medium", "Symfony profiler exposed",
+     "Disable the Symfony web profiler in production."),
+    ("/crossdomain.xml", rb"allow-access-from\s+domain=[\"']\*[\"']", "low", "Permissive crossdomain.xml exposed",
+     "Restrict crossdomain.xml to explicit trusted domains or remove it."),
+    ("/openapi.json", rb"\"(?:openapi|swagger)\"\s*:", "info", "OpenAPI specification public", ""),
+    ("/swagger.json", rb"\"(?:openapi|swagger)\"\s*:", "info", "Swagger specification public", ""),
     ("/.well-known/security.txt", rb"(?i)contact\s*:", "info", "security.txt present", ""),
     ("/robots.txt", rb"(?i)user-agent\s*:", "info", "robots.txt present", ""),
 ]
@@ -116,7 +153,8 @@ def _public_connection(address, timeout=3.0, source_address=None, **kwargs):
     raise last_error
 
 
-def fetch(url: str, timeout: float = 6.0, max_body: int = MAX_BODY, public_only: bool = False) -> Dict:
+def fetch(url: str, timeout: float = 6.0, max_body: int = MAX_BODY, public_only: bool = False,
+          headers: Optional[Dict[str, str]] = None) -> Dict:
     """One GET, no redirect following. Returns dict(status, headers[list of tuples], body, reason)."""
     parts = public_url(url) if public_only else urllib.parse.urlsplit(url)
     https = parts.scheme == "https"
@@ -130,8 +168,10 @@ def fetch(url: str, timeout: float = 6.0, max_body: int = MAX_BODY, public_only:
     if public_only:
         conn._create_connection = _public_connection
     try:
-        conn.request("GET", path, headers={"Host": parts.netloc, "User-Agent": UA, "Accept": "*/*",
-                                           "Accept-Encoding": "identity", "Connection": "close"})
+        sent = {"Host": parts.netloc, "User-Agent": UA, "Accept": "*/*",
+                "Accept-Encoding": "identity", "Connection": "close"}
+        sent.update(headers or {})
+        conn.request("GET", path, headers=sent)
         resp = conn.getresponse()
         body = resp.read(max_body)
         return {"status": resp.status, "reason": resp.reason, "headers": resp.getheaders(), "body": body}
@@ -325,6 +365,103 @@ def _extract_techs(status_line: str, hmap: Dict[str, str], body: bytes, port: in
     return techs
 
 
+def csp_directives(policy: str) -> Dict[str, List[str]]:
+    out: Dict[str, List[str]] = {}
+    for part in policy.split(';'):
+        tokens = part.strip().split()
+        if tokens:
+            out.setdefault(tokens[0].lower(), [t.lower() for t in tokens[1:]])
+    return out
+
+
+def csp_weaknesses(policy: str) -> List[Tuple[str, str, str]]:
+    """(severity, title, detail) for script-execution weaknesses in an enforced CSP."""
+    d = csp_directives(policy)
+    script = d.get('script-src', d.get('default-src'))
+    if script is None:
+        return [('low', 'CSP does not restrict scripts',
+                 'Neither script-src nor default-src is defined, so the policy does not limit script sources.')]
+    issues = []
+    hashed = any(t.startswith("'nonce-") or t.startswith("'sha256-") or t.startswith("'sha384-") or t.startswith("'sha512-") for t in script)
+    if "'unsafe-inline'" in script and not hashed:
+        issues.append(('low', "CSP allows 'unsafe-inline' scripts",
+                       "script-src permits inline script without a nonce or hash, which weakens XSS protection."))
+    if "'unsafe-eval'" in script:
+        issues.append(('low', "CSP allows 'unsafe-eval'", "script-src permits eval()-style dynamic code execution."))
+    broad = sorted({t for t in script if t in ('*', 'http:', 'https:', 'data:')})
+    if broad and "'strict-dynamic'" not in script:
+        issues.append(('low', 'CSP script sources are overly broad',
+                       'script-src allows %s, so scripts can load from almost any origin.' % ', '.join(broad)))
+    return issues
+
+
+def hsts_weaknesses(value: str) -> List[Tuple[str, str, str]]:
+    m = re.search(r'max-age\s*=\s*"?(\d+)', value, re.I)
+    if not m:
+        return [('low', 'HSTS header has no valid max-age', 'The header is present but browsers ignore it without max-age.')]
+    age = int(m.group(1))
+    if age == 0:
+        return [('medium', 'HSTS disabled by max-age=0', 'max-age=0 instructs browsers to forget the HSTS policy.')]
+    issues = []
+    if age < 15552000:
+        issues.append(('low', 'HSTS max-age shorter than 180 days', 'max-age=%d seconds (%d days).' % (age, age // 86400)))
+    if 'includesubdomains' not in value.lower():
+        issues.append(('info', 'HSTS omits includeSubDomains', 'Subdomains are not covered by this HSTS policy.'))
+    return issues
+
+
+def third_party_scripts_without_sri(body: bytes, page_host: str) -> List[str]:
+    hosts = []
+    for tag in _SCRIPT_TAG.findall(body):
+        src = _SCRIPT_SRC.search(tag)
+        if not src or re.search(rb"\bintegrity\s*=", tag, re.I):
+            continue
+        host = (urllib.parse.urlsplit(src.group(1).decode('latin-1', 'replace')).hostname or '').lower()
+        base = page_host.lower().rstrip('.')
+        base = base[4:] if base.startswith('www.') else base
+        if host and host != base and not host.endswith('.' + base) and host not in hosts:
+            hosts.append(host)
+    return hosts[:8]
+
+
+def _redirect_check(record, finding, host: str, timeout: float, public_only: bool, public: bool) -> None:
+    """Does plain HTTP on port 80 send visitors to HTTPS? Follows same-site HTTP hops only."""
+    cur, hops = 'http://%s/' % host, []
+    try:
+        for _ in range(4):
+            resp = fetch(cur, timeout, max_body=2048, public_only=public_only)
+            loc = _hmap(resp['headers']).get('location')
+            hops.append('%d %s' % (resp['status'], cur))
+            if resp['status'] in (301, 302, 303, 307, 308) and loc:
+                nxt = urllib.parse.urljoin(cur, loc)
+                parts = urllib.parse.urlsplit(nxt)
+                if parts.scheme == 'https':
+                    record('http.redirect', 'HTTP to HTTPS redirect', 'no_issue',
+                           {'start': 'http://%s/' % host, 'hops': hops, 'https_location': nxt[:240]})
+                    return
+                if parts.scheme != 'http' or not _same_site(parts.hostname or '', host):
+                    break
+                cur = nxt
+                continue
+            if 500 <= resp['status']:
+                break
+            served = 200 <= resp['status'] < 300
+            record('http.redirect', 'HTTP to HTTPS redirect', 'issue', {'start': 'http://%s/' % host, 'hops': hops},
+                   findings=[finding(('medium' if public else 'low') if served else 'low',
+                                     'HTTP does not redirect to HTTPS' + ('' if served else ' (status %d)' % resp['status']),
+                                     'A plain-HTTP request to port 80 was answered without a redirect to HTTPS.',
+                                     'Redirect every HTTP request to the HTTPS URL with a 301/308 and enable HSTS.')])
+            return
+        record('http.redirect', 'HTTP to HTTPS redirect', 'failed', {'start': 'http://%s/' % host, 'hops': hops},
+               'Redirect chain did not establish an HTTPS destination')
+    except ConnectionRefusedError:
+        record('http.redirect', 'HTTP to HTTPS redirect', 'no_issue',
+               {'start': 'http://%s/' % host, 'hops': hops, 'port_80': 'connection refused; no plaintext page served'})
+    except Exception as exc:
+        record('http.redirect', 'HTTP to HTTPS redirect', 'failed', {'start': 'http://%s/' % host, 'hops': hops},
+               '%s: %s' % (type(exc).__name__, exc))
+
+
 def analyze(url: str, timeout: float = 6.0, do_dns: bool = True, public_only: bool = False) -> WebResult:
     """Collect bounded evidence. No-issue means only that this check observed no issue."""
     w = WebResult(url=url)
@@ -423,6 +560,7 @@ def analyze(url: str, timeout: float = 6.0, do_dns: bool = True, public_only: bo
         record('tls.legacy', 'Legacy TLS negotiation', 'issue' if legacy else tl.get('legacy_status', 'failed'),
                {'accepted_protocols': legacy}, tl.get('legacy_error', ''), issues)
         record('http.transport', 'HTTPS transport', 'no_issue', {'url': cur})
+        _redirect_check(record, finding, final_host, timeout, public_only, public)
     else:
         record('tls.certificate', 'Certificate trust and expiry', 'skipped', error='Final page uses HTTP')
         record('tls.legacy', 'Legacy TLS negotiation', 'skipped', error='Final page uses HTTP')
@@ -436,7 +574,8 @@ def analyze(url: str, timeout: float = 6.0, do_dns: bool = True, public_only: bo
         ('content-security-policy', True, 'low', 'Content-Security-Policy missing', 'Define and test a restrictive Content-Security-Policy.'),
         ('x-content-type-options', True, 'low', 'X-Content-Type-Options missing', 'Send X-Content-Type-Options: nosniff.'),
         ('referrer-policy', True, 'info', 'Referrer-Policy missing', 'Send Referrer-Policy: strict-origin-when-cross-origin.'),
-        ('permissions-policy', True, 'info', 'Permissions-Policy missing', 'Restrict unnecessary browser features.')]
+        ('permissions-policy', True, 'info', 'Permissions-Policy missing', 'Restrict unnecessary browser features.'),
+        ('cross-origin-opener-policy', True, 'info', 'Cross-Origin-Opener-Policy missing', 'Send Cross-Origin-Opener-Policy: same-origin (or same-origin-allow-popups).')]
     for name, applicable, severity, caption, fix in header_rules:
         present = name in hm
         issues = [finding(severity, caption, 'Response header %s was absent.' % name, fix)] if not present else []
@@ -452,6 +591,22 @@ def analyze(url: str, timeout: float = 6.0, do_dns: bool = True, public_only: bo
            findings=[finding('low', 'Clickjacking protection missing', 'No X-Frame-Options or CSP frame-ancestors was observed.',
                              "Send X-Frame-Options: DENY or an appropriate CSP frame-ancestors policy.")] if usable and not frame else [])
 
+    hsts = hm.get('strict-transport-security', '')
+    hsts_issues = hsts_weaknesses(hsts) if hsts else []
+    record('header.hsts-policy', 'HSTS policy strength',
+           'skipped' if not (usable and is_https and hsts) else ('issue' if hsts_issues else 'no_issue'),
+           {'url': cur, 'value': hsts[:240]}, '' if (usable and is_https and hsts) else 'Requires an HTTPS 2xx response with HSTS',
+           [finding(sev, title, detail, 'Send Strict-Transport-Security: max-age=31536000; includeSubDomains once every subdomain serves HTTPS.')
+            for sev, title, detail in hsts_issues] if usable and is_https and hsts else [])
+    csp = hm.get('content-security-policy', '')
+    csp_issues = csp_weaknesses(csp) if csp else []
+    record('header.csp-policy', 'Content-Security-Policy strength',
+           'skipped' if not (usable and csp) else ('issue' if csp_issues else 'no_issue'),
+           {'url': cur, 'value': csp[:600], 'report_only_present': 'content-security-policy-report-only' in hm},
+           '' if (usable and csp) else 'Requires a 2xx response with an enforced CSP',
+           [finding(sev, title, detail, "Use nonces or hashes for scripts, remove 'unsafe-inline'/'unsafe-eval' and restrict script-src to trusted origins.")
+            for sev, title, detail in csp_issues] if usable and csp else [])
+
     for name in ('server', 'x-powered-by', 'x-aspnet-version', 'x-aspnetmvc-version'):
         value = hm.get(name, '')[:240]
         disclosed = bool(re.search(r'\d+\.\d+', value))
@@ -465,14 +620,37 @@ def analyze(url: str, timeout: float = 6.0, do_dns: bool = True, public_only: bo
            findings=[finding('info', 'CORS allows any origin',
                              'Wildcard origin observed. Browsers reject wildcard origins with credentialed requests; this is not proof of data theft.',
                              'Confirm responses are intended to be public; use explicit trusted origins for private data.')] if cors else [])
+    try:
+        probe_resp = fetch(cur, timeout, max_body=2048, public_only=public_only, headers={'Origin': CORS_TEST_ORIGIN})
+        ph = _hmap(probe_resp['headers'])
+        reflected = ph.get('access-control-allow-origin', '').strip() == CORS_TEST_ORIGIN
+        creds = ph.get('access-control-allow-credentials', '').strip().lower() == 'true'
+        issues = [finding('high' if creds else 'low',
+                          'CORS reflects arbitrary origins' + (' with credentials' if creds else ''),
+                          'A request with Origin %s was answered with that origin in Access-Control-Allow-Origin%s.'
+                          % (CORS_TEST_ORIGIN, ' and Access-Control-Allow-Credentials: true' if creds else ''),
+                          'Validate Origin against an explicit allow-list; never reflect arbitrary origins, especially with credentials.')] if reflected else []
+        record('header.cors-reflection', 'CORS origin reflection', 'issue' if reflected else 'no_issue',
+               {'url': cur, 'test_origin': CORS_TEST_ORIGIN, 'http_status': probe_resp['status'],
+                'allow_origin': ph.get('access-control-allow-origin', '')[:120], 'allow_credentials': creds}, findings=issues)
+    except Exception as exc:
+        record('header.cors-reflection', 'CORS origin reflection', 'failed', {'url': cur, 'test_origin': CORS_TEST_ORIGIN},
+               '%s: %s' % (type(exc).__name__, exc))
     content_rules = [
         ('content.mixed', is_https, bool(_MIXED.search(body)), 'medium', 'Mixed content (scripts/frames over HTTP)', 'Load scripts and frames over HTTPS.'),
         ('content.password', not is_https, bool(_PASSWORD_INPUT.search(body)), 'high', 'Login form served over HTTP', 'Serve credential forms over HTTPS only.'),
+        ('content.form-action', is_https, bool(_INSECURE_FORM.search(body)), 'medium', 'Form submits over insecure HTTP', 'Point every form action at an HTTPS endpoint.'),
         ('content.directory', True, b'<title>Index of /' in body[:2000] or b'Directory listing for' in body[:2000], 'medium', 'Directory listing enabled', 'Disable directory browsing.')]
     for cid, applicable, hit, severity, caption, fix in content_rules:
         status = 'skipped' if not usable or not applicable else ('issue' if hit else 'no_issue')
         record(cid, caption, status, {'url': cur, 'signature_matched': hit},
                findings=[finding(severity, caption, 'A matching signature was observed in the bounded page sample.', fix)] if status == 'issue' else [])
+    sri_hosts = third_party_scripts_without_sri(body, final_host) if usable else []
+    record('content.sri', 'Subresource Integrity for third-party scripts', 'skipped' if not usable else ('issue' if sri_hosts else 'no_issue'),
+           {'url': cur, 'third_party_hosts_without_integrity': sri_hosts},
+           findings=[finding('info', 'Third-party scripts without Subresource Integrity',
+                             'Scripts from %s load without an integrity attribute in the sampled page.' % ', '.join(sri_hosts),
+                             'Add integrity and crossorigin attributes to static third-party scripts, or self-host them.')] if sri_hosts else [])
     w.cookies = _cookies(resp['headers'], is_https)
     cookie_ids = []
     for ck in w.cookies:
@@ -481,6 +659,8 @@ def analyze(url: str, timeout: float = 6.0, do_dns: bool = True, public_only: bo
         problems = (["Secure"] if is_https and not ck['secure'] else [])
         if not ck['httponly']: problems.append('HttpOnly')
         if not ck['samesite']: problems.append('SameSite')
+        if (ck['samesite'] or '').lower() == 'none' and not ck['secure'] and 'Secure' not in problems:
+            problems.append('Secure (required with SameSite=None)')
         severity = 'medium' if _SESSIONY.search(ck['name']) and any(p in problems for p in ('Secure', 'HttpOnly')) else 'low'
         record(cid, 'Cookie flags: ' + ck['name'], 'issue' if problems else 'no_issue',
                dict(ck, url=cur), findings=[finding(severity, "Cookie '%s' missing %s" % (ck['name'], '/'.join(problems)),
@@ -501,7 +681,7 @@ def analyze(url: str, timeout: float = 6.0, do_dns: bool = True, public_only: bo
             return item, target, status, hit, outcome, '' if outcome != 'failed' else 'Response did not establish exposure status'
         except Exception as exc:
             return item, target, None, False, 'failed', '%s: %s' % (type(exc).__name__, exc)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
         probes = list(ex.map(probe, EXPOSURE_PROBES))
     for item, target, status, hit, outcome, error in probes:
         path, _, sev, caption, fix = item
