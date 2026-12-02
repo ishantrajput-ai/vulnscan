@@ -40,7 +40,7 @@ _FINGERPRINTS = [
     (r"Postfix", "smtp", "Postfix", 0),
     (r"Dovecot", "imap", "Dovecot", 0),
     (r"Server:\s*Apache/([\d.]+)", "http", "Apache httpd", 1),
-    (r"Server:\s*Apache", "http", "Apache httpd", 0),
+    (r"Server:\s*Apache(?![-\w])", "http", "Apache httpd", 0),
     (r"Server:\s*nginx/([\d.]+)", "http", "nginx", 1),
     (r"Server:\s*nginx", "http", "nginx", 0),
     (r"Server:\s*Microsoft-IIS/([\d.]+)", "http", "Microsoft IIS", 1),

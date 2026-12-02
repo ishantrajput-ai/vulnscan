@@ -136,5 +136,64 @@ class ExtraExposure(unittest.TestCase):
         self.assertEqual(exposure, [])
 
 
+
+class RealWorldAccuracy(unittest.TestCase):
+    """Regressions from live scans of public scanner-test sites."""
+
+    def test_tomcat_coyote_is_not_apache_httpd_or_version_disclosure(self):
+        from scanner import services
+        self.assertEqual(services.identify(443, 'HTTP/1.1 200 OK\nServer: Apache-Coyote/1.1', True)[1], 'Apache Tomcat (Coyote)')
+        self.assertEqual(services.identify(80, 'HTTP/1.1 200 OK\nServer: Apache', False)[1], 'Apache httpd')
+        w = scan(site([('Server', 'Apache-Coyote/1.1')]))
+        self.assertEqual(w.techs, [])
+        self.assertEqual(states(w)['disclosure.server'], 'no_issue')
+
+    def test_certificate_failure_titles_are_specific(self):
+        cases = {'certificate has expired': 'TLS certificate expired',
+                 'self-signed certificate': 'TLS certificate is self-signed',
+                 "Hostname mismatch, certificate is not valid for 'x'": 'TLS certificate hostname mismatch',
+                 'unable to get local issuer certificate': 'TLS certificate chain incomplete or untrusted'}
+        for error, title in cases.items():
+            answer = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))]
+            with mock.patch.object(socket, 'getaddrinfo', return_value=answer), \
+                 mock.patch.object(webcheck, 'fetch', side_effect=site()), \
+                 mock.patch.object(webcheck, 'tls_info', return_value={'valid': False, 'error': error, 'legacy_status': 'no_issue'}):
+                w = webcheck.analyze('https://example.com', do_dns=False)
+            self.assertIn(title, titles(w))
+
+    def test_server_error_origin_skips_exposure_probes(self):
+        calls = []
+        def fetch(url, *args, **kwargs):
+            calls.append(url)
+            return response(503, body=b'Service Unavailable')
+        w = scan(fetch, url='http://example.com')
+        exposure = [c for c in w.checks if c['id'].startswith('exposure.')]
+        self.assertTrue(exposure)
+        self.assertTrue(all(c['status'] == 'skipped' and '503' in c['error'] for c in exposure))
+        self.assertFalse(any('/.env' in u for u in calls))
+
+    def test_slow_homepage_gets_one_longer_attempt(self):
+        attempts = []
+        def fetch(url, timeout=6.0, *args, **kwargs):
+            if url == 'https://example.com':
+                attempts.append(timeout)
+                if len(attempts) == 1:
+                    raise socket.timeout('timed out')
+            return site()(url, *args, **kwargs)
+        w = scan(fetch)
+        self.assertEqual(w.status, 200)
+        self.assertEqual(attempts[:2], [6.0, 12.0])
+
+
+class OfflineCves(unittest.TestCase):
+    def test_php_fpm_and_wordpress_ranges(self):
+        from scanner.cve import _kb_lookup
+        ids = lambda p, v: [x.cve_id for x in _kb_lookup(p, v)]
+        self.assertEqual(ids('PHP', '7.3.10'), ['CVE-2019-11043'])
+        self.assertEqual(ids('PHP', '7.3.11'), [])
+        self.assertEqual(ids('PHP', '7.4.3'), [])
+        self.assertEqual(ids('WordPress', '5.8.1'), ['CVE-2022-21661'])
+        self.assertEqual(ids('WordPress', '5.8.3'), [])
+
 if __name__ == '__main__':
     unittest.main()

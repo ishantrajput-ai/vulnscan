@@ -499,7 +499,11 @@ def analyze(url: str, timeout: float = 6.0, do_dns: bool = True, public_only: bo
             if cur in visited:
                 raise ValueError('Redirect loop detected')
             visited.add(cur)
-            resp = fetch(cur, timeout, public_only=public_only)
+            try:
+                resp = fetch(cur, timeout, public_only=public_only)
+            except (socket.timeout, TimeoutError):
+                # Slow origins get one longer attempt before the page counts as unavailable.
+                resp = fetch(cur, timeout * 2, public_only=public_only)
             loc = _hmap(resp['headers']).get('location')
             if resp['status'] in (301, 302, 303, 307, 308) and loc:
                 nxt = urllib.parse.urljoin(cur, loc)
@@ -541,9 +545,18 @@ def analyze(url: str, timeout: float = 6.0, do_dns: bool = True, public_only: bo
         w.tls = tls_info(final_host, port, timeout, public_only=public_only)
         tl, issues = w.tls, []
         if tl.get('valid') is False:
-            issues.append(finding('high' if public else 'low', 'TLS certificate not trusted',
-                                  tl.get('error') or 'Certificate validation failed.',
-                                  'Install a trusted certificate matching the final hostname.'))
+            reason = (tl.get('error') or '').lower()
+            caption, fix = 'TLS certificate not trusted', 'Install a trusted certificate matching the final hostname.'
+            if 'expired' in reason:
+                caption, fix = 'TLS certificate expired', 'Renew the certificate now and verify automatic renewal.'
+            elif 'self-signed' in reason or 'self signed' in reason:
+                caption, fix = 'TLS certificate is self-signed', 'Replace it with a certificate issued by a publicly trusted CA.'
+            elif 'hostname' in reason or "doesn't match" in reason or 'not valid for' in reason:
+                caption, fix = 'TLS certificate hostname mismatch', 'Issue a certificate whose names cover the final hostname.'
+            elif 'unable to get local issuer' in reason or 'unknown ca' in reason:
+                caption, fix = 'TLS certificate chain incomplete or untrusted', 'Serve the full intermediate chain from a publicly trusted CA.'
+            issues.append(finding('high' if public else 'low', caption,
+                                  tl.get('error') or 'Certificate validation failed.', fix))
         days = tl.get('days_left')
         if days is not None and days <= 30:
             caption = 'TLS certificate expired' if days < 0 else 'TLS certificate expires in %d days' % days
@@ -609,7 +622,8 @@ def analyze(url: str, timeout: float = 6.0, do_dns: bool = True, public_only: bo
 
     for name in ('server', 'x-powered-by', 'x-aspnet-version', 'x-aspnetmvc-version'):
         value = hm.get(name, '')[:240]
-        disclosed = bool(re.search(r'\d+\.\d+', value))
+        # "Apache-Coyote/1.1" names Tomcat's HTTP/1.1 connector, not a software version.
+        disclosed = bool(re.search(r'\d+\.\d+', re.sub(r'(?i)apache-coyote/1\.1', '', value)))
         record('disclosure.' + name, 'Version disclosure: ' + name, 'issue' if disclosed else 'no_issue',
                {'url': cur, 'header': name, 'value': value}, findings=[finding('low', 'Version disclosure in %s header' % name,
                value, 'Remove unnecessary version details and keep the software patched.')] if disclosed else [])
@@ -681,8 +695,14 @@ def analyze(url: str, timeout: float = 6.0, do_dns: bool = True, public_only: bo
             return item, target, status, hit, outcome, '' if outcome != 'failed' else 'Response did not establish exposure status'
         except Exception as exc:
             return item, target, None, False, 'failed', '%s: %s' % (type(exc).__name__, exc)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-        probes = list(ex.map(probe, EXPOSURE_PROBES))
+    if w.status >= 500:
+        reason = 'Target answered HTTP %d (server error); exposure probes not run' % w.status
+        for path, _, _, caption, _ in EXPOSURE_PROBES:
+            record('exposure.' + path, caption, 'skipped', {'url': origin + path}, reason)
+        probes = []
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+            probes = list(ex.map(probe, EXPOSURE_PROBES))
     for item, target, status, hit, outcome, error in probes:
         path, _, sev, caption, fix = item
         if hit:
