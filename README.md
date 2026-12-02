@@ -71,7 +71,8 @@ available in **local mode**. Hosted mode uses the built-in offline CVE database.
 cannot scan your laptop's private LAN. Free hosting remains subject to Vercel Hobby usage limits;
 this mode does not require a paid backend or persistent disk.
 
-The dashboard includes a responsive white/iris/coral design, reduced-motion support, an activity
+The dashboard includes a responsive ivory design on a dotted paper texture, a dependency-free 3D globe
+(`webui/hero3d.js`, canvas only, no CDN) that reacts to scan state, reduced-motion support, an activity
 visualization (not fabricated scan progress), searchable severity filters and downloadable reports.
 The PDF includes an executive assessment, severity distribution, remediation plan, complete findings
 and CVE descriptions, technical evidence and explicit scope/methodology. Unavailable checks retain their reasons and are shown separately from scan completion.
